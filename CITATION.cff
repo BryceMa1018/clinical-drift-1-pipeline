@@ -7,9 +7,6 @@ authors:
     given-names: Jianbo
     affiliation: University of Science and Technology of China
     orcid: ""
-  - family-names: Zheng
-    given-names: Xin
-    affiliation: University of Science and Technology of China
 repository-code: "https://github.com/BryceMa1018/clinical-drift-1-pipeline"
 license: MIT
 type: software
