@@ -1,0 +1,49 @@
+{
+  "display_name": "Variable-length TCN",
+  "run_id": "final_refit",
+  "model": "variable_causal_tcn",
+  "task": "strict_future_6h",
+  "tasks": [
+    "pre6"
+  ],
+  "seed": 42,
+  "epochs": 12,
+  "training_patients": 4000,
+  "parameters": {
+    "learning_rate": 0.0029267265407001406,
+    "weight_decay": 2.3068158356783802e-07,
+    "dropout": 0.10969390874725614,
+    "hidden_dim": 128,
+    "max_tokens_per_batch": 8192,
+    "loss": "weighted_bce",
+    "delta_mode": "linear",
+    "delta_clip_hours": 24,
+    "loss_weighting": "hour_weighted",
+    "kernel_size": 5,
+    "n_heads": 4,
+    "ffn_multiplier": 4,
+    "position_encoding": "learned_absolute",
+    "pos_weight_scale": 0.5,
+    "focal_gamma": 2.0,
+    "focal_alpha": 0.9,
+    "num_layers": 3
+  },
+  "value_dim": 52,
+  "static_dim": 37,
+  "parameter_count": 541569,
+  "receptive_field_hours": 57,
+  "max_sequence_hours": 168,
+  "static_fusion": "direct",
+  "checkpoint_sha256": "19fab6f056b7a50ceec56a16a71e03851182c0f862a05d878127c0871bdd189a",
+  "source_checkpoint_member": "outputs/runs/final_refit/best.pt",
+  "model_classes_copied_without_logic_changes": [
+    "CausalConv1d",
+    "CausalResidualBlock",
+    "PerTimeHeads",
+    "VariableCausalTCN"
+  ],
+  "source_models_sha256": "a609d91d3c023f6d40f22d8c8d35c64145c799883f76f64977eb76222420239e",
+  "source_preprocessing_sha256": "5a446cbb0dda7cfa960555f5e732a1b817df55e6e2eab1344aa0ac1a63f859dc",
+  "new_training_performed": false,
+  "probabilities_calibrated": false
+}

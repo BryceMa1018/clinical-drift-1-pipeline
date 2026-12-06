@@ -1,0 +1,3 @@
+limit,h,target,eval_streams,realised
+bootstrap,5.368498351067931,0.01,2000,0.0105
+analytic,5.394783867394286,0.01,2000,0.007

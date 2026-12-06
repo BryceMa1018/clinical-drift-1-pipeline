@@ -1,0 +1,28 @@
+# derived data that must never be committed
+data/sepsis/hourly_features_labels.csv
+data/sepsis/patient_stay_manifest.csv
+data/model/final_tcn.pt
+data/model/final_preprocessing_parameters.json
+data/imaging/models/*.pt
+data/mimic_extract/*.csv
+*.pt
+*.parquet
+*.pkl
+*.npy
+*.npz
+
+# scratch
+code/**/out/
+__pycache__/
+*.pyc
+
+# latex
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+
+# os
+.DS_Store
+Thumbs.db

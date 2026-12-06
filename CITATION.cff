@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+title: "A monitoring pipeline for irregular longitudinal data"
+message: >-
+  If you use this code, please cite the paper it accompanies.
+authors:
+  - family-names: Ma
+    given-names: Jianbo
+    affiliation: University of Science and Technology of China
+    orcid: ""
+  - family-names: Zheng
+    given-names: Xin
+    affiliation: University of Science and Technology of China
+repository-code: "https://github.com/BryceMa1018/clinical-drift-1-pipeline"
+license: MIT
+type: software
+version: 1.0.0

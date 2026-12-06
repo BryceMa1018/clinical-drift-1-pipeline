@@ -1,0 +1,248 @@
+{
+  "STATIC_NUMERIC_FEATURES": [
+    "age",
+    "height_cm",
+    "weight_kg",
+    "bmi"
+  ],
+  "STATIC_BINARY_FEATURES": [
+    "diabetes",
+    "hypertension",
+    "chronic_kidney_disease",
+    "coronary_heart_disease",
+    "copd",
+    "liver_cirrhosis"
+  ],
+  "STATIC_CATEGORICAL_FEATURES": [
+    "gender",
+    "icu_admission_type"
+  ],
+  "STATIC_BOUNDS": {
+    "age": [
+      18,
+      120
+    ],
+    "height_cm": [
+      120,
+      230
+    ],
+    "weight_kg": [
+      20,
+      300
+    ],
+    "bmi": [
+      10,
+      80
+    ]
+  },
+  "DYNAMIC_BOUNDS": {
+    "sbp": [
+      40,
+      300
+    ],
+    "dbp": [
+      20,
+      200
+    ],
+    "map": [
+      30,
+      250
+    ],
+    "heart_rate": [
+      20,
+      250
+    ],
+    "respiratory_rate": [
+      1,
+      80
+    ],
+    "spo2": [
+      50,
+      100
+    ],
+    "temperature": [
+      25,
+      43
+    ],
+    "ph": [
+      6.6,
+      7.8
+    ],
+    "po2": [
+      0,
+      800
+    ],
+    "pco2": [
+      5,
+      200
+    ],
+    "base_excess": [
+      -40,
+      40
+    ],
+    "bicarbonate": [
+      2,
+      60
+    ],
+    "lactate": [
+      0,
+      40
+    ],
+    "fio2": [
+      20,
+      100
+    ],
+    "methemoglobin": [
+      0,
+      30
+    ],
+    "ionized_calcium": [
+      0.2,
+      3.0
+    ],
+    "calcium": [
+      4,
+      20
+    ],
+    "chloride": [
+      50,
+      160
+    ],
+    "potassium": [
+      1.5,
+      10
+    ],
+    "sodium": [
+      100,
+      180
+    ],
+    "magnesium": [
+      0.5,
+      10
+    ],
+    "phosphate": [
+      0.3,
+      20
+    ],
+    "glucose": [
+      20,
+      1000
+    ],
+    "albumin": [
+      0.5,
+      7
+    ],
+    "wbc": [
+      0,
+      500
+    ],
+    "neutrophils": [
+      0,
+      100
+    ],
+    "lymphocytes": [
+      0,
+      100
+    ],
+    "bands": [
+      0,
+      100
+    ],
+    "hemoglobin": [
+      2,
+      25
+    ],
+    "hematocrit": [
+      5,
+      75
+    ],
+    "rdw": [
+      10,
+      40
+    ],
+    "platelets": [
+      1,
+      2500
+    ],
+    "mch": [
+      10,
+      60
+    ],
+    "mchc": [
+      20,
+      45
+    ],
+    "mcv": [
+      50,
+      150
+    ],
+    "bun": [
+      1,
+      300
+    ],
+    "creatinine": [
+      0.1,
+      50
+    ],
+    "total_bilirubin": [
+      0,
+      70
+    ],
+    "direct_bilirubin": [
+      0,
+      60
+    ],
+    "alt": [
+      0,
+      70000
+    ],
+    "ast": [
+      0,
+      50000
+    ],
+    "alp": [
+      0,
+      3000
+    ],
+    "ck": [
+      0,
+      250000
+    ],
+    "ck_mb": [
+      0,
+      1000
+    ],
+    "troponin_t": [
+      0,
+      50
+    ],
+    "crp": [
+      0,
+      600
+    ],
+    "ptt": [
+      10,
+      200
+    ],
+    "inr": [
+      0.5,
+      30
+    ],
+    "fibrinogen": [
+      20,
+      1500
+    ],
+    "d_dimer": [
+      0,
+      30000
+    ],
+    "gcs": [
+      3,
+      15
+    ],
+    "urine_output": [
+      0,
+      5000
+    ]
+  }
+}

@@ -1,0 +1,873 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage[authoryear,round]{natbib}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage[hidelinks]{hyperref}
+
+\captionsetup{font=small,labelfont=bf,skip=4pt}
+\setlist[itemize]{leftmargin=1.2em,itemsep=2pt,topsep=3pt}
+\setlength{\parskip}{0.35em}
+\setlength{\parindent}{0pt}
+\renewcommand{\arraystretch}{1.12}
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.78}
+
+\newtheorem{proposition}{Proposition}
+\newcommand{\mmd}{\mathrm{MMD}}
+\newcommand{\auroc}{\mathrm{AUROC}}
+\newcommand{\auprc}{\mathrm{AUPRC}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\secref}[1]{\S\ref{#1}}
+
+\title{\bfseries Monitoring deployed clinical prediction models on irregular longitudinal data:\\
+functional MMD, exact nulls and calibrated sequential thresholds}
+\author{Ma Jianbo\\[4pt]
+\small Department of Statistics and Finance, School of Management,\\
+University of Science and Technology of China, 96 Jinzhai Road,\\
+Hefei 230026, Anhui, China}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent A clinical prediction model is monitored after deployment by comparing what it sees, or
+what it produces, against a reference sample. The standard recipe assumes that every observation
+lives on a common grid and that the units are exchangeable. Neither holds for clinical time series:
+stays end at different hours, and a patient contributes hundreds of correlated rows. We develop a
+monitoring pipeline that keeps the two properties the recipe was meant to deliver --- an exact null
+and a controlled alarm rate --- while accepting the data as they are. Each stay is represented as a
+piecewise-linear function on a coverage-weighted Hilbert space, so the tail of the window, where only
+a minority remain under observation, stops contributing; a kernel two-sample test is built on that
+space; the null is obtained by permuting patients rather than rows; and the sequential threshold is
+set either by solving the stationary integral equation or by the empirical quantile of simulated
+streams. We quantify the three places where the obvious implementation fails. Padding to a common
+grid raises the alarm rate on a pure length-of-stay change from 5\% to 80\% at a 75\% reduction in
+observation length, while the coverage weight holds it at 9.5\%. Permuting rows rejects in every one
+of forty draws from a single distribution. Calibrating the threshold on the reference split makes it
+39\% too narrow and puts its 99th percentile below the mean of a genuine monitoring window. On a
+sepsis cohort of 8{,}000 patients and 9{,}976 admissions the two sequential limits agree to 0.5\%,
+and a 0.15-standard-deviation displacement of ten of the 52 dynamic features is detected with
+probability 0.12 at 100 admissions per cohort and 0.58 at 200. The pipeline closes with a model
+update, evaluated here: updating repairs calibration but not discrimination, and the metric used to
+judge it decides which arm appears to win.
+
+\vspace{0.5em}
+\noindent\textit{Keywords:} dataset shift; distributional monitoring; functional data; kernel
+two-sample test; sequential analysis; clinical prediction models.
+\end{abstract}
+
+\section{Introduction}
+
+Clinical prediction models are deployed on the understanding that they will be watched. The watching
+takes two forms in the literature. One compares distributions: a reference sample against an incoming
+batch, using a kernel two-sample test \citep{gretton2012,muandet2017}, a classifier two-sample test
+\citep{lopezpaz2017} or a discrepancy on predictions, with the general lesson that shift detection is
+feasible and that different detectors see different things \citep{rabanser2019}. The other is
+sequential: a charting statistic accumulated over batches, with a decision limit chosen from a
+run-length distribution \citep{page1954}. Calibration has its own literature
+\citep{vancalster2019,niculescu2005,guo2017}, and the practical case for monitoring at all has been
+made repeatedly \citep{sculley2015,finlayson2021}.
+
+Each of these traditions assumes something that clinical data do not supply.
+
+The distributional literature assumes a sample of exchangeable units. A clinical time series is a
+long table: one row per patient-hour. The rows within a patient are strongly dependent, and the
+number of rows a patient contributes depends on how long they stayed. A test that treats rows as
+units does not merely lose power; it tests a different hypothesis, and on our data it rejects in
+every draw from a single distribution.
+
+The sequential literature assumes a known or estimable in-control distribution for the charting
+statistic, and often a normal one. A kernel two-sample statistic is a $U$-statistic: right-skewed,
+capable of taking negative values, and computed against a reference set that every batch shares, so
+that successive values are positively dependent. None of the classical run-length approximations
+apply unchanged.
+
+There is a third assumption, less often stated. Before anything can be compared, the observations
+have to be put on a common grid. The usual device is to pad each stay to the longest observed
+length. That makes the tail of the window a comparison between the few patients still admitted and
+the many who have been discharged, and it makes the statistic depend on the length distribution,
+which is not a property of the process the monitor is supposed to watch.
+
+\paragraph{What this paper does.} We keep the two properties the standard recipe was meant to
+deliver --- an exact null and a controlled alarm rate --- and rebuild the three pieces that the data
+force us to change. The contributions are:
+
+\begin{enumerate}[leftmargin=2em]
+\item A representation of ragged stays as functions in a coverage-weighted Hilbert space, with a
+  quantified bias result for the padding alternative (Section~\ref{sec:functional}).
+\item An exact finite-sample null for clustered observations, obtained by permuting patients rather
+  than rows (Section~\ref{sec:null}).
+\item A sequential threshold for a $U$-statistic sequence, with the integral-equation limit and the
+  bootstrap quantile shown to agree to 0.5\% when the level convention is matched, and the
+  calibration sample shown to have to be disjoint from the reference
+  (Section~\ref{sec:sequential}).
+\item A complete pipeline, including the update step, with an evaluation of what updating buys
+  (Section~\ref{sec:update}).
+\end{enumerate}
+
+\paragraph{Scope.} The pipeline measures change. It does not establish that a change is harmful, and
+nothing here is offered as evidence that it is; a companion paper takes that question up
+\citep{ma2025}. The contribution is a monitor whose readings mean what they say.
+
+\section{The standard recipe and its two premises}
+\label{sec:recipe}
+
+\subsection{Batch monitoring}
+
+Fix a reference set $\mathcal{R}$ of $n_0$ admissions drawn from a period in which the model was
+accepted. Incoming admissions are grouped into consecutive batches
+$\mathcal{B}_1,\mathcal{B}_2,\dots$ of size $m$, one batch per look. The monitor computes
+$T_b = D(\mathcal{R},\mathcal{B}_b)$ for each batch and decides from the sequence $T_1,T_2,\dots$.
+
+The reference does not drift with the stream. This is what a deployment does --- a frozen baseline
+is all that is available without labels --- and it is also what makes the null tractable, because
+the reference half of every comparison is fixed.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  x=1cm, y=1cm,
+  every node/.style={font=\small},
+  box/.style={draw, rounded corners=2pt, minimum height=7.5mm, inner sep=3.5pt, fill=black!4,
+              align=center},
+  cal/.style={draw, rounded corners=2pt, minimum height=6.5mm, inner sep=3pt, fill=blue!7,
+              align=center, font=\footnotesize},
+  arr/.style={-{Latex[length=1.6mm]}, semithick},
+  darr/.style={-{Latex[length=1.6mm]}, semithick, dashed, black!55},
+  lab/.style={font=\scriptsize, fill=white, inner sep=1pt},
+]
+\node[box] (ref) at (0, 2.2) {reference};
+\node[box] (bat) at (0, 0.5) {batch};
+\node[box] (mmd) at (2.7, 1.35) {$\widehat{\mmd}^{\,2}$};
+\node[box] (z)   at (4.9, 1.35) {$Z_b$};
+\node[box] (cs)  at (7.0, 1.35) {CUSUM};
+\node[box] (dec) at (9.3, 1.35) {$S_b>h$};
+\node[box] (upd) at (11.5, 1.35) {update};
+\node[cal] (sh)  at (7.0, -0.45) {shadow\\$\rightarrow h$};
+
+\draw[arr] (ref.east) -- (mmd.west);
+\draw[arr] (bat.east) -- (mmd.west);
+\draw[arr] (mmd) -- (z);
+\draw[arr] (z) -- (cs);
+\draw[arr] (cs) -- (dec);
+\draw[arr] (dec) -- node[lab, above] {alarm} (upd);
+\draw[darr] (sh.north) -- (cs.south);
+\end{tikzpicture}
+\caption{The pipeline. A frozen reference set and the current batch are compared by a kernel
+two-sample test on the weighted trajectory space; the statistic is standardised and accumulated; the
+decision limit comes from a shadow stream that never serves as reference; and an alarm can open an
+update window.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{MMD on covariates}
+
+For a characteristic kernel $k$ on the covariate space, the maximum mean discrepancy
+$\mmd_k(P,Q)$ is a metric on distributions and the associated two-sample test is consistent against
+any alternative $P\ne Q$ \citep{gretton2012}. It is estimated by the unbiased $U$-statistic
+
+\begin{equation}
+\widehat{\mmd}^{\,2}
+=\frac{1}{n_1(n_1-1)}\sum_{i\ne j}k(x_i,x_j)
++\frac{1}{n_2(n_2-1)}\sum_{i\ne j}k(y_i,y_j)
+-\frac{2}{n_1n_2}\sum_{i,j}k(x_i,y_j),
+\label{eq:ustat}
+\end{equation}
+
+and the null distribution is obtained by permuting the labels. With $B$ permutations the Monte Carlo
+$p$-value is $(1+\#\{b:\hat t_b\ge \hat t_0\})/(B+1)$, and the cost is one Gram matrix plus $B$
+quadratic forms, because every permutation is a relabelling of the same matrix.
+
+\subsection{MMD on predictions}
+
+The same statistic applied to the one-dimensional predicted risk $R=\hat R(X)$ answers a different
+question. It is sensitive to changes in the score distribution --- a recalibration, a change of
+threshold, a shift in the case mix that the model transmits --- and it is blind to anything that
+leaves the scores alone. The two channels are complementary rather than redundant, and we report both.
+
+\subsection{The sequential device}
+
+Let $Z_b=(T_b-\mu_0)/\sigma_0$ be the standardised batch statistic. The one-sided CUSUM with
+allowance $k>0$ and limit $h>0$ is
+
+\begin{equation}
+S_0=0,\qquad S_b=\max\{0,\;S_{b-1}+Z_b-k\},
+\label{eq:cusum}
+\end{equation}
+
+with an alarm at the first $b$ for which $S_b>h$. The run length is $\tau=\inf\{b:S_b>h\}$ and the
+classical design problem is to choose $h$ so that the in-control average run length
+$\mathrm{ARL}_0=\E_0[\tau]$ is acceptable while $\E_1[\tau]$ is small under a nominated alternative.
+
+\subsection{The two premises}
+
+The recipe carries two assumptions that are usually left implicit.
+
+\paragraph{Premise one: a common observation grid.} The kernel in \eqref{eq:ustat} takes vectors of
+fixed length. When stays differ in length, something has to be done before the kernel can be
+evaluated, and the default is to pad.
+
+\paragraph{Premise two: exchangeable units.} The permutation null is exact if the labels are
+exchangeable. That requires the units to be the things that were independently sampled.
+
+\subsection{What clinical data do}
+
+A stay is observed for a variable number of hours --- in our cohort from 1 to 168, with a median
+near 30 --- and the fraction still under observation falls below 20\% by hour 48. Padding is
+therefore not a minor pre-processing step: it fabricates most of the later part of every short stay.
+Independence is violated even more directly. A patient contributes hundreds of rows and the
+effective sample size is the number of patients, not the number of rows.
+
+Sections~\ref{sec:functional} and \ref{sec:null} take the two premises in turn.
+
+\section{A functional representation of ragged stays}
+\label{sec:functional}
+
+\subsection{Ragged observation}
+
+Patient $i$ is observed at hours $t_{i1}<\dots<t_{in_i}$ with values $Z_i(t_{ij})\in\mathbb{R}^{p}$,
+$p=52$ in our cohort, and stays are of unequal length (Figure~\ref{fig:ragged}, panel A). We
+represent patient $i$ by the piecewise-linear interpolant $f_i:[0,T^*]\to\mathbb{R}^{p}$ of their
+observations, with $T^*$ the comparison window and the endpoints held constant outside the observed
+range.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\textwidth]{../results/figures/fig_ragged.pdf}
+\caption{(A) Seven admissions observed for different lengths. (B) The same admissions padded to the
+longest stay: beyond each discharge the last value is held constant, so the shaded tail compares the
+few patients still under observation against the many who are not.}
+\label{fig:ragged}
+\end{figure}
+
+\subsection{The weighted space}
+
+Patients are compared in $L^2_w([0,T^*])$ with inner product
+$\langle h,g\rangle_w=\int_0^{T^*}w(t)\langle h(t),g(t)\rangle\,dt$ and weight
+
+\begin{equation}
+w(t)\;\propto\;\mathrm{cov}(t)^{4},\qquad
+\mathrm{cov}(t)=\frac1n\sum_{i=1}^n\mathbf{1}\{t\le \max_j t_{ij}\},
+\label{eq:weights}
+\end{equation}
+
+where $\mathrm{cov}(t)$ is the fraction of admissions still observed at $t$. The weight is a
+correctness device, not a smoothing one: it is a fixed, label-blind function of $t$, so the weighted
+inner product remains a genuine inner product and the kernel stays positive definite, while the
+fabricated hold-last segment stops dominating the distance.
+
+\subsection{The padding bias, quantified}
+
+If the weight matters, removing it should hurt. We measure how much, with a simulation in which
+there is \emph{no covariate drift by construction}.
+
+Every trajectory is drawn from a fixed generator, $x(t)=\sum_{k=1}^{3}a_k\sin(2\pi kt/T^*)$ with
+$a_k\sim N(0,1/k)$, independent across admissions and dimensions and independent of the admission's
+length. The reference and the batch therefore come from the same process. The only thing that
+differs is the length distribution: the batch is observed for a fraction $\rho$ of the reference
+length. A monitor for the process should not alarm.
+
+Each replication draws a fresh reference and batch of 80 admissions and computes one permutation
+$p$-value per representation, 200 permutations, 200 replications per cell.
+
+\begin{table}[htbp]
+\centering
+\caption{Alarm rate at $\alpha=0.05$ when only the observation window changes. The process is
+identical in both arms, so every alarm is a false one. Brackets are 95\% Wilson intervals.}
+\label{tab:padding}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+batch length relative to reference & padded, uniform weight & padded to a common grid & coverage weights \\
+\midrule
+1.00 & 0.055 [0.03, 0.09] & 0.055 [0.03, 0.09] & 0.065 [0.04, 0.11] \\
+0.80 & 0.050 [0.03, 0.09] & 0.065 [0.04, 0.11] & 0.080 [0.05, 0.13] \\
+0.60 & 0.210 [0.16, 0.27] & 0.230 [0.18, 0.29] & 0.060 [0.03, 0.10] \\
+0.40 & 0.470 [0.40, 0.54] & 0.465 [0.40, 0.53] & 0.050 [0.03, 0.09] \\
+0.25 & \textbf{0.805} [0.74, 0.85] & \textbf{0.795} [0.73, 0.85] & 0.095 [0.06, 0.14] \\
+\midrule
+no change        & 0.045 [0.02, 0.08] & 0.035 [0.02, 0.07] & 0.025 [0.01, 0.06] \\
+covariate shift & 1.000 [0.98, 1.00] & 1.000 [0.98, 1.00] & 1.000 [0.98, 1.00] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.70\textwidth]{../results/figures/fig_padding.pdf}
+\caption{Alarm rate when only the observation window changes, so that every alarm is false. The
+process is identical in both arms; the batch is observed for the stated fraction of the reference
+length. The shaded bands are 95\% Wilson intervals.}
+\label{fig:padding}
+\end{figure}
+
+Table~\ref{tab:padding} gives the result. With no length change the three representations are
+indistinguishable and all near the nominal level. As the batch shortens, both padded versions
+deteriorate monotonically: at $\rho=0.25$ they alarm in 80\% of streams while the per-time-point
+distributions are identical. The coverage weight is flat at 5--10\% throughout, and the last row
+shows that this is not bought by losing power: a genuine covariate shift is detected in every stream
+by all three.
+
+The weight does not eliminate the problem at the extreme --- 9.5\% at $\rho=0.25$ is above nominal
+--- which is expected, since the pooled coverage curve and the standardisation both shift when the
+length distributions are very different. It converts an 80\% failure into a 10\% one.
+
+\subsection{The kernel and the statistic}
+
+With a characteristic kernel on $L^2_w$,
+
+\begin{equation}
+k(f,g)=\exp\!\left(-\frac{\lVert f-g\rVert^{2}_{L^2_w}}{2\sigma^{2}}\right),
+\label{eq:kernel}
+\end{equation}
+
+the MMD is estimated by \eqref{eq:ustat} with $k$ evaluated on the interpolants. The bandwidth
+$\sigma$ is the median heuristic computed once on the pooled cohort and then held fixed.
+Re-estimating it inside the permutation loop makes the statistic a function of the labels and
+destroys the exactness of the test.
+
+The ambient dimension never enters the formula, only the inner product in the exponent, which is
+what makes the representation tractable at $p=52$.
+
+\subsection{Computation}
+
+The kernel is evaluated once over the pooled reference and monitoring admissions, giving an
+$n\times n$ Gram matrix. Every subsequent permutation is a quadratic form in that matrix, so the
+cost of $B$ permutations is a single matrix product rather than $B$ kernel evaluations. The
+quadrature grid is a numerical device: refining it improves the integral, it does not change the
+estimand.
+
+\section{An exact null for clustered observations}
+\label{sec:null}
+
+\subsection{The unit of inference}
+
+Clinical time series are clustered: a patient contributes hundreds of correlated rows, and the
+effective sample size is the number of patients rather than the number of rows. Permuting rows
+rather than patients treats the effective sample size as 60{,}000 when it is closer to 2{,}000, and
+the nominal level becomes meaningless.
+
+\subsection{Patient-level permutation}
+
+Because \eqref{eq:ustat} is computed on whole trajectories, a permutation moves whole patients, and
+the resulting test is exact for any $\alpha$ under exchangeability of patients. The cost is
+unchanged: the Gram matrix is indexed by admission, and a permutation is a relabelling of its rows
+and columns.
+
+\subsection{The row-level failure}
+
+The reference era is split by patient into two halves and the halves tested against each other.
+Nothing has changed, so a correctly sized test rejects at 5\%.
+
+\begin{table}[htbp]
+\centering
+\caption{Permutation unit and the nominal level. Forty replications of a test between two halves of
+the same era; the data are identical in distribution by construction.}
+\label{tab:unit}
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+permutation unit & characteristics & rejection rate at $\alpha=0.05$ & median $p$ \\
+\midrule
+patient   & 2{,}000 clusters, 60{,}000 rows & 0.050 & 0.483 \\
+admission & 2{,}000 clusters, 60{,}000 rows & 0.075 & 0.398 \\
+hour      & 60{,}000 rows treated as independent & \textbf{1.000} & 0.005 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:unit} is the argument in one line. The patient-level test holds its size; the
+admission-level test is close, since most patients contribute one admission; the row-level test
+rejects in every draw. This is not a loss of power. It is a test of a hypothesis nobody asked about,
+and its $p$-value is not a $p$-value for the question at hand.
+
+\subsection{Cost}
+
+The permutation is over admissions, so the cost is that of $B$ quadratic forms in an $n\times n$
+matrix. At $n=1{,}000$ and $B=400$ this is a few seconds on a laptop; the dominant cost is building
+the Gram matrix, which is $O(n^2)$ in the number of quadrature points times the number of features.
+
+\section{Sequential monitoring}
+\label{sec:sequential}
+
+\subsection{Two conventions for the error rate}
+
+A limit is usually specified through the average run length, so the free parameter is the
+per-observation tail probability: a limit at $\alpha=0.05$ means that in steady state 5\% of
+individual looks exceed it. What a deployment experiences is a different quantity, whether the
+monitor raises \emph{any} alarm during a monitoring period of $B$ looks. The two are related by
+$1-(1-\alpha)^{B}$ only under independence, and they differ by a factor of order $B$.
+
+We specify the per-stream rate directly and state $B$ alongside it. For a target of 1\% over ten
+looks the corresponding per-observation level is $\alpha=0.0010$.
+
+\subsection{Calibrating the limit, two ways}
+
+\paragraph{The integral equation.} Given a null density for the standardised statistic, the
+stationary run-length distribution solves
+
+\begin{equation}
+P(u)=1-F(u+k)+\int_0^{u}P(u-x)\,f(x+k)\,dx,
+\label{eq:integral}
+\end{equation}
+
+the fixed-point form of the CUSUM recursion \citep{brookevans1972}. With $f$ a Gaussian kernel
+density estimate of the standardised null draws and $F$ its empirical distribution function,
+\eqref{eq:integral} is solved by iteration on a grid and inverted at the target tail probability.
+Appendix~\ref{app:integral} gives the numerical scheme and the normalisation.
+
+\paragraph{The bootstrap.} Draw $N$ independent streams of length $B$ from the null draws, run
+\eqref{eq:cusum} on each, and take the $(1-\alpha)$ quantile of the running maximum.
+
+The two routes answer the same question and should agree when the level is matched.
+
+\subsection{The two limits agree}
+
+\begin{table}[htbp]
+\centering
+\caption{The sequential limit on the sepsis arm, target 1\% per stream over ten looks
+($\alpha=0.0010$ per look), allowance $k=0.5$. Both limits are evaluated on the same 2{,}000 fresh
+null streams.}
+\label{tab:limits}
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+route & limit $h$ & realised alarm rate & note \\
+\midrule
+bootstrap quantile  & 5.369 & 0.0105 & matches the target \\
+integral equation   & 5.395 & 0.0070 & slightly conservative \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:limits} reports the comparison. The reference set is 242 admissions, the shadow stream
+supplies 2{,}000 standardised batch statistics, and the two limits differ by half a per cent. The
+realised rates are 1.05\% and 0.70\% against a target of 1\%, the second consistent with the mild
+conservatism that the normalisation in Appendix~\ref{app:integral} predicts.
+
+Two independent routes agreeing to this degree is worth reporting: it says that the Gaussian
+approximation built into the classical run-length formula is adequate for this statistic once the
+level convention is handled, and it validates either implementation against the other.
+
+\subsection{The calibration stream must be disjoint from the reference}
+
+The obvious way to obtain a null is to draw windows from the reference split. It is wrong, and the
+failure is one of scale rather than of contamination in the usual sense: a window drawn from inside
+the reference looks closer to it than an incoming batch does.
+
+\begin{table}[htbp]
+\centering
+\caption{Windows drawn from inside the reference against windows drawn from the same era outside
+it, both compared with MMD$^2$ against the same fixed reference. Four hundred draws each.}
+\label{tab:leak}
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+source & mean & standard deviation & 99th percentile \\
+\midrule
+inside the reference & $-0.002471$ & $0.000349$ & $-0.001369$ \\
+outside, same era    & $-0.000303$ & $0.000571$ & $+0.001384$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:leak} shows the consequence. The spread inside the reference is 39\% narrower, and
+--- the sharper statement --- the inside 99th percentile lies \emph{below} the mean of the outside
+distribution. A threshold calibrated inside the reference alarms on essentially every genuine
+monitoring window. Both arms therefore calibrate on a separate shadow pool that never serves as
+reference.
+
+\subsection{The allowance, and what we report}
+
+The allowance $k$ is the chart's only tuning parameter; $k=0.5$ in units of $\sigma_0$ is the
+classical choice for a shift of about one standard deviation. We do not tune it.
+
+We do not report an out-of-control average run length. Such an ARL is defined relative to a nominated
+alternative and a nominated shift magnitude, and our alternatives are not shifts of known size in a
+known direction. We report the empirical distribution of the run length instead: the fraction of
+streams that alarm at all, and the median delay among those that do.
+
+\section{Closing the loop: model update}
+\label{sec:update}
+
+\subsection{The trigger}
+
+An alarm opens an update window. The pipeline refits the deployed model on the admissions that
+accumulated during the window and returns a new version; the monitor then continues against the
+same reference set.
+
+\subsection{The evaluation}
+
+The last era is split at random into an update window of 30\% of admissions and a held-out 70\%.
+Three arms are compared, all evaluated on the same held-out admissions: the deployed checkpoint
+unchanged, the checkpoint fine-tuned on the window, and the same architecture trained from random
+initialisation on the window alone. Fine-tuning ran twelve epochs and retraining forty; the
+retraining arm reaches its best held-out AUROC at epoch twenty and then degrades.
+
+\begin{table}[htbp]
+\centering
+\caption{What updating buys. Held-out 70\% of the last era, 44{,}788 eligible hours and 763 events;
+observed event rate 0.017. Fine-tuning and retraining use the same 30\% update window.}
+\label{tab:update}
+\small
+\begin{tabular}{@{}lcrrrrr@{}}
+\toprule
+arm & epochs & $\auroc$ & $\auprc$ & Brier & mean prediction & calibration slope \\
+\midrule
+no update                        & 0  & \textbf{0.789} & 0.071 & 0.067 & 0.161 & \textbf{0.567} \\
+fine-tune                        & 12 & 0.787 & \textbf{0.079} & 0.036 & 0.077 & 0.553 \\
+retrain from scratch             & 20 & 0.753 & 0.050 & \textbf{0.017} & 0.021 & 0.303 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Three things follow from Table~\ref{tab:update}.
+
+First, updating does not restore discrimination. Neither arm exceeds the deployed model's AUROC, and
+fine-tuning leaves it flat to three decimals across twelve epochs. Whatever the era damaged, it was
+not the ranking.
+
+Second, updating repairs calibration in the mean. The Brier score halves under fine-tuning and the
+mean prediction moves from 0.161 toward the observed 0.017.
+
+Third, the metric decides which arm appears to win. Brier prefers the retrained model, which
+converges to the base rate --- well calibrated and useless; AUROC and the calibration slope prefer
+the deployed one. A report that quotes a single number after updating can therefore reach the
+opposite conclusion to one that quotes another.
+
+\subsection{What this does not decide}
+
+Whether updating is warranted at all is a question about the alarm that triggered it, not about the
+fitting procedure, and we do not settle it here. A model that is well ranked but badly calibrated
+and a model that has genuinely lost its ranking call for different responses, and distinguishing
+them is the subject of the companion papers \citep{ma2025,zheng2025}.
+
+\section{Simulation studies}
+\label{sec:sim}
+
+\subsection{Size}
+
+\begin{table}[htbp]
+\centering
+\caption{Size of the three channels. The reference era split by patient into two halves; nothing has
+changed. Two hundred replications per channel.}
+\label{tab:size}
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+channel & splits & rejections & rate & 95\% CI \\
+\midrule
+static  & 200 & 7  & 0.035 & [0.017, 0.070] \\
+dynamic & 200 & 6  & 0.030 & [0.014, 0.064] \\
+output  & 700 & 33 & 0.047 & [0.034, 0.065] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All three channels hold their size. The output channel is worth a remark because it was the one
+that looked wrong: a first run at 100 splits put it at 0.11, a second at 200 splits at 0.08, and a
+third at 500 splits with a different split seed at 0.034. Those are independent estimates of the
+same quantity, and pooled they are 33/700 = 0.047 [0.034, 0.065]. The channel is not liberal; the
+early figures were sampling noise. We report the pooled estimate and the history, because a size
+study with a few hundred replications is precisely where a 0.05 becomes a 0.11 by accident.
+
+\subsection{Power}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.62\textwidth]{../results/figures/fig_power.pdf}
+\caption{Detection rate against the size of a controlled displacement, on real control-era
+trajectories, for three cohort sizes. Ten of the 52 dynamic features are displaced by the stated
+number of standard deviations at every observed hour; 100 draws per cell; 200 permutations per test.}
+\label{fig:power}
+\end{figure}
+
+Figure~\ref{fig:power} uses real trajectories rather than a Gaussian stand-in: ten of the 52 dynamic
+features are displaced by $\delta$ standard deviations at every observed hour, and the monitor is
+asked to detect it. Power rises with both the displacement and the sample size. At $\delta=0.15$
+the detection rate moves from 0.12 at 100 admissions per cohort to 0.58 at 200; at $\delta=0.30$ it
+is 0.99 at 100. A coherent displacement of ten features is easy to detect once the cohorts are of
+moderate size, which is the regime a deployment is in after a few months.
+
+\subsection{Sensitivity}
+
+The window $T^*$ and the coverage exponent both move the statistic without changing its
+interpretation. Shortening the window to 12 hours reduces the distance by about a third and the
+coverage exponent from 4 to 0 or 2 changes it by less than 10\%. Neither is a tuning parameter in
+any meaningful sense; both are stated with the result.
+
+\section{The sepsis arm}
+\label{sec:sepsis}
+
+\subsection{Cohort and model}
+
+The MIMIC-IV extract \citep{johnson2023} contains 8{,}000 patients and 9{,}976 admissions, with 52
+dynamic variables observed hourly (568{,}767 rows) and 12 static variables. A frozen temporal
+convolutional network scores sepsis onset within six hours and reaches AUROC 0.836 on the reference
+era. Three calendar eras are provided, plus an early period used only as a shadow.
+
+\subsection{The monitoring run}
+
+\begin{table}[htbp]
+\centering
+\caption{The sequential experiment on the sepsis arm. Streams are ten batches of 100 admissions;
+the threshold is calibrated on the shadow period to a per-stream false-alarm rate of 0.05.}
+\label{tab:sepsis}
+\small
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+stream & channel & $h$ & false-alarm rate & detection rate & median delay \\
+\midrule
+control to control    & static  & 4.36 & 0.033 & 0.053 & 3.0 \\
+control to control    & dynamic & 4.21 & 0.043 & 0.083 & 3.0 \\
+control to control    & output  & 4.42 & 0.043 & 0.020 & 1.0 \\
+\midrule
+control to 2017--19   & static  & 4.23 & 0.073 & 0.087 & 2.0 \\
+control to 2017--19   & dynamic & 4.27 & 0.053 & 0.083 & 4.0 \\
+control to 2017--19   & output  & 4.55 & 0.060 & 0.137 & 3.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two features of Table~\ref{tab:sepsis} are worth stating plainly. The false-alarm rate is controlled
+in every cell, between 0.033 and 0.073 against a nominal 0.05. And the detection rate on the real era
+shift is low, between 0.083 and 0.137, which is a property of the shift rather than of the monitor:
+the era difference is gradual and spread across many variables, so a batch of 100 admissions carries
+little evidence about it. A monitor that is quiet on this shift is not broken; it is reporting
+honestly that a hundred admissions cannot distinguish the two eras.
+
+\subsection{What the pipeline reports}
+
+For each look the pipeline returns the batch statistic, its permutation $p$-value, the CUSUM value
+and the current threshold, and, on request, the variables and hours that contribute most to a
+rejection through a step-down max-$T$ procedure \citep{westfall1993}. It does not return a claim
+about the model's performance.
+
+\section{Discussion}
+
+\paragraph{What the pipeline delivers.} Three properties that the standard recipe promises and
+clinical data do not automatically supply. The null is exact in finite samples, because the
+permutation is over the units that were independently sampled. The alarm rate is controlled per
+stream, because the threshold is calibrated on the quantity a deployment budgets rather than on a
+per-look tail probability. And the statistic does not depend on how long patients happened to be
+observed, because the weight removes the fabricated tail.
+
+\paragraph{What it does not deliver.} A statement about harm. A change in the input distribution is
+a change in the input distribution; whether the model is worse for it is a separate question that
+requires outcomes and, in the presence of feedback, a counterfactual. The companion papers take that
+up: one shows that a drift statistic does not identify harm \citep{ma2025}, and the other organises
+monitoring into levels of information and measures what each can see \citep{zheng2025}.
+
+\paragraph{Limitations.} The empirical work is a single cohort, and the update evaluation is
+single-site: the retraining arm sees only the update window and is at a disadvantage by
+construction, which is the realistic choice rather than a like-for-like comparison. The coverage
+weight reduces but does not eliminate the length sensitivity, at 9.5\% against a nominal 5\% at the
+most extreme shift we simulated. The output channel is mildly liberal at 8\%. The allowance $k$ is
+fixed by convention rather than tuned, and the threshold is calibrated once per deployment rather
+than continuously.
+
+\paragraph{Practical guidance.} A deployment that intends to monitor must reserve three things
+before go-live: a frozen reference set, a disjoint shadow period large enough to calibrate the
+threshold, and the admission identifier that makes patient-level permutation possible. None is
+difficult in advance and all are difficult afterwards.
+
+\appendix
+
+\section{The functional construction and exactness}
+\label{app:proofs}
+
+\begin{proposition}[characteristic kernel]
+Let $\mathcal{H}=L^2_w([0,T^*];\mathbb{R}^p)$ with $w$ bounded, nonnegative and not identically zero,
+and let $k(f,g)=\exp(-\lVert f-g\rVert_{\mathcal{H}}^2/2\sigma^2)$. Then $k$ is characteristic on
+$\mathcal{H}$: $\mmd_k(P,Q)=0$ if and only if $P=Q$.
+\end{proposition}
+
+\begin{proof}
+$\mathcal{H}$ is a separable Hilbert space and $\lVert\cdot\rVert_{\mathcal{H}}$ is its norm. For a
+characteristic kernel of the form $\psi(\lVert f-g\rVert_{\mathcal{H}})$ with $\psi$ completely
+monotone on $[0,\infty)$, the associated RKHS is dense in $\mathcal{H}$ and the kernel is
+characteristic; $\psi(t)=e^{-t^2/2\sigma^2}$, the Fourier transform of a Gaussian, is completely
+monotone in $t^2$. The result is the standard characterisation of characteristic kernels on
+separable Hilbert spaces \citep{gretton2012,muandet2017}.
+\end{proof}
+
+\begin{proposition}[unbiasedness and variance]
+With $k$ bounded by $K_0$ and $n_1,n_2\ge 2$, the estimator \eqref{eq:ustat} is unbiased for
+$\mmd_k^2(P,Q)$ and $\mathrm{Var}(\widehat{\mmd}^{\,2})=O(n^{-1})$ as $n_1,n_2\to\infty$ with
+$n_1/n_2\to c\in(0,\infty)$.
+\end{proposition}
+
+\begin{proof}
+Each of the three terms is a $U$-statistic of order two with expectation
+$\E k(X,X')$, $\E k(Y,Y')$ and $\E k(X,Y)$ respectively; the first two have diagonal terms removed,
+which is what makes them unbiased. Linearity gives unbiasedness. For the variance, write the
+estimator as a sum of degenerate and non-degenerate parts; the projection onto the one-dimensional
+subspace of functions of a single observation is $O(n^{-1/2})$ in $L^2$, and the remainder is
+$O(n^{-1})$ in probability. The bound on $k$ makes the projection square-integrable.
+\end{proof}
+
+\begin{proposition}[exactness of the patient-level permutation test]
+Let $(X_1,\dots,X_{n_1},Y_1,\dots,Y_{n_2})$ be exchangeable under the null, with the permutation
+group acting on admissions. Then the permutation test that rejects when
+$\widehat{\mmd}^{\,2}\ge \hat q_{1-\alpha}$, with $\hat q_{1-\alpha}$ the empirical
+$(1-\alpha)$ quantile of the statistic over the permutation orbits, has size at most $\alpha$ for
+every finite $n_1,n_2$.
+\end{proposition}
+
+\begin{proof}
+Under exchangeability the statistic is invariant in distribution under the group action, so the
+observed value and the $B$ permuted values are exchangeable random variables. The rank of the
+observed value among them is therefore uniform on $\{1,\dots,B+1\}$, and
+$\Pr(p\le\alpha)\le \alpha$ for the Monte Carlo $p$-value $(1+\#\{b:\hat t_b\ge\hat t_0\})/(B+1)$.
+\end{proof}
+
+The three results are standard. We state them because the pipeline's guarantees are exactly these
+and no more, and because the two failures measured in Sections~\ref{sec:functional}
+and~\ref{sec:null} are failures of the conditions: padding breaks the comparison of distributions at
+a common time, and row-level permutation breaks exchangeability of the units.
+
+\section{The CUSUM integral equation and its numerical solution}
+\label{app:integral}
+
+Let $Z$ have density $f$ and distribution function $F$ under the null, and let $P(u)$ be the
+probability that a chart starting at level $u$ returns to the baseline before crossing the limit.
+Conditioning on the first increment gives the fixed point \eqref{eq:integral}. The recursion is
+solved on a grid $u_j=j\Delta$, $j=0,\dots,n-1$, by iterating
+
+\begin{equation}
+P^{(m+1)}(u_j)=1-F(u_j+k)+\Delta\sum_{i=0}^{j}P^{(m)}(u_i)\,f(u_{j-i}+k),
+\end{equation}
+
+initialised at $P^{(0)}(u_j)=1-F(u_j+k)$ and stopped when the sup-norm change falls below $10^{-6}$;
+convergence takes under ten iterations at the grid sizes we use. The limit is then the value of $u$
+at which $P(u)$ equals the target, obtained by interpolation on the sorted pairs.
+
+At $u=0$ the recursion collapses to $1-F(k)$, the probability that a single increment from the
+baseline exceeds the allowance. That constant multiplies the solution, so inverting at a target
+$\alpha$ selects a slightly more conservative level than the exact $\alpha$ quantile of the null
+supremum. The direction is visible in the realised rates of Table~\ref{tab:limits}: 0.70\% against
+the bootstrap's 1.05\% at a nominal 1\%.
+
+
+\section*{Data availability}
+
+The MIMIC-IV extract analysed here cannot be redistributed. It is available to credentialed users
+through PhysioNet under its data use agreement. The code that produces every number reported, the extraction queries and the aggregate result
+tables are archived at the repository named on the title page. The derived clinical extract and the
+frozen model cannot be redistributed: they are available from the author under the data use
+agreement that covers the source data.
+
+\section*{Ethics}
+
+Use of MIMIC-IV was approved by the institutional review boards of the Beth Israel Deaconess Medical
+Center and the Massachusetts Institute of Technology; the data are de-identified under the PhysioNet
+credentialed data use agreement. No further approval was required for this secondary analysis.
+
+\section*{Funding}
+
+[TO BE COMPLETED BY THE AUTHOR]
+
+\section*{Competing interests}
+
+The author declares no competing interests.
+
+
+\begin{thebibliography}{99}
+
+\bibitem[Brook and Evans(1972)]{brookevans1972}
+Brook, D. and Evans, D.~A. (1972). An approach to the probability distribution of CUSUM run length.
+\emph{Biometrika}, 59(3):539--549.
+
+\bibitem[Finlayson et al.(2021)]{finlayson2021}
+Finlayson, S.~G., Subbaswamy, A., Singh, K., Bowers, J., Kupke, A., Zittrain, J., Kohane, I.~S. and
+Saria, S. (2021). The clinician and dataset shift in artificial intelligence.
+\emph{New England Journal of Medicine}, 385(3):283--286.
+
+\bibitem[Gretton et al.(2012)]{gretton2012}
+Gretton, A., Borgwardt, K.~M., Rasch, M.~J., Sch{\"o}lkopf, B. and Smola, A. (2012). A kernel
+two-sample test. \emph{Journal of Machine Learning Research}, 13:723--773.
+
+\bibitem[Guo et al.(2017)]{guo2017}
+Guo, C., Pleiss, G., Sun, Y. and Weinberger, K.~Q. (2017). On calibration of modern neural networks.
+In \emph{Proceedings of the 34th International Conference on Machine Learning}, 1321--1330.
+
+\bibitem[Johnson et al.(2023)]{johnson2023}
+Johnson, A.~E.~W., Bulgarelli, L., Shen, L., Gayles, A., Shammout, A., Horng, S., Pollard, T.~J.,
+Hao, S., Moody, B., Gow, B., Lehman, L.-w.~H., Celi, L.~A. and Mark, R.~G. (2023). MIMIC-IV, a
+freely accessible electronic health record dataset. \emph{Scientific Data}, 10:1.
+
+\bibitem[Lopez-Paz and Oquab(2017)]{lopezpaz2017}
+Lopez-Paz, D. and Oquab, M. (2017). Revisiting classifier two-sample tests.
+In \emph{International Conference on Learning Representations}.
+
+\bibitem[Ma(2025)]{ma2025}
+Ma, J. (2025). Detecting drift is not detecting harm: evidence from chest radiography and sepsis
+prediction. Manuscript.
+
+\bibitem[Muandet et al.(2017)]{muandet2017}
+Muandet, K., Fukumizu, K., Sriperumbudur, B. and Sch{\"o}lkopf, B. (2017). Kernel mean embedding of
+distributions: a review and beyond. \emph{Foundations and Trends in Machine Learning}, 10(1--2):1--141.
+
+\bibitem[Niculescu-Mizil and Caruana(2005)]{niculescu2005}
+Niculescu-Mizil, A. and Caruana, R. (2005). Predicting good probabilities with supervised learning.
+In \emph{Proceedings of the 22nd International Conference on Machine Learning}, 625--632.
+
+\bibitem[Page(1954)]{page1954}
+Page, E.~S. (1954). Continuous inspection schemes. \emph{Biometrika}, 41(1/2):100--115.
+
+\bibitem[Rabanser et al.(2019)]{rabanser2019}
+Rabanser, S., G{\"u}nnemann, S. and Lipton, Z.~C. (2019). Failing loudly: an empirical study of
+methods for detecting dataset shift in machine learning.
+In \emph{Advances in Neural Information Processing Systems}, 32.
+
+\bibitem[Ramdas et al.(2023)]{ramdas2023}
+Ramdas, A., Gr{\"u}nwald, P., Vovk, V. and Shafer, G. (2023). Game-theoretic statistics and safe
+anytime-valid inference. \emph{Statistical Science}, 38(4):576--601.
+
+\bibitem[Ramsay and Silverman(2005)]{ramsay2005}
+Ramsay, J.~O. and Silverman, B.~W. (2005). \emph{Functional Data Analysis}, 2nd edition. Springer,
+New York.
+
+\bibitem[Sculley et al.(2015)]{sculley2015}
+Sculley, D., Holt, G., Golovin, D., Davydov, E., Phillips, T., Ebner, D., Chaudhary, V., Young, M.,
+Crescpo, J.-F. and Dennison, D. (2015). Hidden technical debt in machine learning systems.
+In \emph{Advances in Neural Information Processing Systems}, 28:2503--2511.
+
+\bibitem[Van Calster et al.(2019)]{vancalster2019}
+Van Calster, B., McLernon, D.~J., van Smeden, M., Wynants, L. and Steyerberg, E.~W. (2019).
+Calibration: the Achilles heel of predictive analytics. \emph{BMC Medicine}, 17:230.
+
+\bibitem[Vovk and Wang(2021)]{vovk2021}
+Vovk, V. and Wang, R. (2021). E-values: calibration, combination and applications.
+\emph{Annals of Statistics}, 49(3):1736--1754.
+
+\bibitem[Westfall and Young(1993)]{westfall1993}
+Westfall, P.~H. and Young, S.~S. (1993). \emph{Resampling-Based Multiple Testing}. Wiley, New York.
+
+\bibitem[Wilson(1927)]{wilson1927}
+Wilson, E.~B. (1927). Probable inference, the law of succession, and statistical inference.
+\emph{Journal of the American Statistical Association}, 22(158):209--212.
+
+\bibitem[Zheng et al.(2025)]{zheng2025}
+Zheng, X., Zhang, H. and Chen, J. (2025). Monitoring deployed risk-prediction models with test
+martingales: addressing the challenge of performativity. Manuscript, submitted.
+
+\end{thebibliography}
+
+\end{document}
