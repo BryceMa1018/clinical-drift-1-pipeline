@@ -210,7 +210,14 @@ S_0=0,\qquad S_b=\max\{0,\;S_{b-1}+Z_b-k\},
 \label{eq:cusum}
 \end{equation}
 
-with an alarm at the first $b$ for which $S_b>h$. The run length is $\tau=\inf\{b:S_b>h\}$ and the
+with an alarm at the first $b$ for which $S_b>h$. The chart is one-sided, and for a distance
+that is the correct form: the maximum mean discrepancy is non-negative and its null is
+concentrated at zero, so a deviation in the negative direction is sampling noise, and a
+two-sided trial would only halve the power at the same false-alarm budget. A statistic that can
+be signed --- an observed-to-expected ratio, a mean residual --- is a different matter and needs
+the two-sided form, run once in each direction with an alarm at the first crossing of either; a
+one-sided upper chart has no power against a sustained under-prediction beyond its false-alarm
+rate. The run length is $\tau=\inf\{b:S_b>h\}$ and the
 classical design problem is to choose $h$ so that the in-control average run length
 $\mathrm{ARL}_0=\E_0[\tau]$ is acceptable while $\E_1[\tau]$ is small under a nominated alternative.
 
