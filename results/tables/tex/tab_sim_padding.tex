@@ -1,0 +1,18 @@
+\begin{table}[htbp]
+\centering
+\caption{The padding bias. The batch is observed for a fraction of the reference length; the process is unchanged, so every alarm is a false one. One hundred replications per cell.}
+\label{tab:sim-padding}
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+observed & mean length & mean length & coverage- & padded \\
+ & (reference) & (batch) & weighted & \\
+\midrule
+100\% & 37.1 & 37.2 & 0.080 & 0.070 \\
+80\% & 37.1 & 29.9 & 0.090 & 0.060 \\
+60\% & 37.1 & 22.4 & 0.070 & 0.120 \\
+40\% & 37.1 & 15.4 & 0.040 & 0.850 \\
+25\% & 37.1 & 10.1 & 0.120 & 1.000 \\
+\bottomrule
+\end{tabular}
+\end{table}
